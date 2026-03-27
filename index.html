@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>BizTooly Ride - Driver Companion | Twinland Setup</title>
+    <!-- Google Fonts + Material Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0,1" />
+    <!-- Leaflet CSS (free open-source maps, fallback before Google Maps key) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #111213;
+            color: #1f2937;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* App Container */
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* Map Wrapper (will hold Leaflet or future Google Map) */
+        .map-wrapper {
+            flex: 1;
+            position: relative;
+            background: #2c2e31;
+        }
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+
+        /* Overlay bottom card (driver controls & ride status) */
+        .ride-card {
+            position: absolute;
+            bottom: 20px;
+            left: 16px;
+            right: 16px;
+            background: rgba(18, 18, 20, 0.96);
+            backdrop-filter: blur(20px);
+            border-radius: 32px;
+            padding: 20px;
+            box-shadow: 0 20px 35px -12px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.08);
+            z-index: 10;
+            transition: all 0.2s ease;
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+
+        .status-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .badge {
+            font-size: 13px;
+            font-weight: 600;
+            padding: 6px 12px;
+            border-radius: 40px;
+            background: #2c2e31;
+            color: #e2e8f0;
+        }
+        .online-badge {
+            background: #10b981;
+            color: white;
+            box-shadow: 0 0 8px #10b98166;
+        }
+        .ride-title {
+            font-size: 22px;
+            font-weight: 700;
+            color: white;
+            letter-spacing: -0.3px;
+        }
+        .fare-badge {
+            background: #f59e0b20;
+            color: #fbbf24;
+            font-weight: 600;
+        }
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 12px 0;
+            color: #cbd5e1;
+            font-size: 15px;
+        }
+        .info-label {
+            font-weight: 500;
+            opacity: 0.7;
+        }
+        .info-value {
+            font-weight: 600;
+            color: white;
+        }
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        .btn {
+            flex: 1;
+            padding: 14px 0;
+            border-radius: 60px;
+            font-weight: 700;
+            font-size: 16px;
+            border: none;
+            cursor: pointer;
+            transition: transform 0.1s ease, background 0.2s;
+            font-family: inherit;
+        }
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+            box-shadow: 0 4px 12px #2563eb40;
+        }
+        .btn-primary:active { transform: scale(0.97); background: #1d4ed8;}
+        .btn-secondary {
+            background: #2d2f34;
+            color: #e2e8f0;
+            border: 1px solid #3f4248;
+        }
+        .btn-secondary:active { transform: scale(0.97); background: #3a3d44;}
+        .btn-warning {
+            background: #dc2626;
+            color: white;
+        }
+        .btn-success {
+            background: #10b981;
+        }
+        .driver-location-tag {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #1e1f22;
+            padding: 8px 12px;
+            border-radius: 48px;
+            font-size: 13px;
+            width: fit-content;
+            margin-top: 8px;
+        }
+        .material-symbols-rounded {
+            font-size: 20px;
+        }
+        .flex-between {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .ride-demo-note {
+            font-size: 11px;
+            text-align: center;
+            margin-top: 12px;
+            color: #6b7280;
+        }
+        @media (max-width: 500px) {
+            .ride-card { padding: 16px; bottom: 12px; left: 12px; right: 12px; }
+            .ride-title { font-size: 18px; }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="map-wrapper">
+        <div id="map"></div>
+    </div>
+    <div class="ride-card" id="rideCard">
+        <div class="status-header">
+            <span class="badge" id="driverStatusBadge">🟢 ONLINE</span>
+            <span class="badge fare-badge" id="fareEstimateBadge">💰 $0.00</span>
+        </div>
+        <div class="ride-title" id="rideTitle">BizTooly Ride</div>
+        <div class="info-row">
+            <span class="info-label">📍 Current Ride</span>
+            <span class="info-value" id="rideStatusText">Waiting for request</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">👤 Passenger</span>
+            <span class="info-value" id="passengerName">—</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">🚗 Pickup → Dropoff</span>
+            <span class="info-value" id="tripRoute">—</span>
+        </div>
+        <div class="driver-location-tag" id="locationTag">
+            <span class="material-symbols-rounded">my_location</span>
+            <span id="coordsText">Fetching location...</span>
+        </div>
+        <div class="action-buttons" id="actionButtons">
+            <button class="btn btn-primary" id="goOnlineBtn">Go Online</button>
+            <button class="btn btn-secondary" id="simulateRideBtn">🎲 Simulate Ride</button>
+        </div>
+        <div class="ride-demo-note">
+            ⚡ Twinland Advance Setup | Firebase ready + Google Maps scaffold | Real-time mock ride simulation
+        </div>
+    </div>
+</div>
+
+<!-- Firebase SDKs (preconfigured for future console integration) -->
+<script type="module">
+    // ========================
+    // 1. FIREBASE CONSOLE READY INTEGRATION (Pre-configured stub)
+    //    To later connect: replace config with your own firebase project.
+    //    All methods are wrapped to seamlessly switch to real Firebase.
+    // ========================
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue, push, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    
+    // ------------------------------
+    // FIREBASE CONFIGURATION (PLACEHOLDER) 
+    // Replace with your actual Firebase console project keys to enable real sync.
+    // This structure is 100% ready: just swap with your credentials and uncomment.
+    // ------------------------------
+    const firebaseConfig = {
+        apiKey: "AIzaSyDummyKeyReplaceWithYourFirebaseConsoleKey",
+        authDomain: "biztooly-ride.firebaseapp.com",
+        databaseURL: "https://biztooly-ride-default-rtdb.firebaseio.com",
+        projectId: "biztooly-ride",
+        storageBucket: "biztooly-ride.appspot.com",
+        messagingSenderId: "000000000000",
+        appId: "1:000000000000:web:abcdef123456"
+    };
+    
+    // Initialize Firebase (will work after real config; for demo we mock if missing/invalid)
+    let app, db;
+    let firebaseReady = false;
+    try {
+        app = initializeApp(firebaseConfig);
+        db = getDatabase(app);
+        // test reference just to avoid silent errors (will throw if invalid but no crash)
+        console.log("🔥 Firebase initialized (stub). Replace with real keys to enable cloud sync.");
+        firebaseReady = true;
+    } catch (err) {
+        console.warn("⚠️ Firebase not configured: using local only mode. Add valid config for production.");
+        firebaseReady = false;
+    }
+    
+    // Helper functions to abstract Firebase operations (future-proof)
+    const FirebaseService = {
+        updateDriverStatus: (driverId, statusData) => {
+            if (!firebaseReady || !db) return Promise.resolve(null);
+            const driverRef = ref(db, `drivers/${driverId}`);
+            return set(driverRef, { ...statusData, lastUpdated: serverTimestamp() });
+        },
+        listenForRideRequests: (driverId, callback) => {
+            if (!firebaseReady || !db) {
+                // fallback: local simulation only
+                return () => {};
+            }
+            const requestsRef = ref(db, `rideRequests/${driverId}`);
+            return onValue(requestsRef, (snap) => {
+                if (snap.exists()) callback(snap.val());
+            });
+        },
+        acceptRide: (rideId, driverData) => {
+            if (!firebaseReady || !db) return Promise.resolve();
+            const rideRef = ref(db, `activeRides/${rideId}`);
+            return update(rideRef, { status: "accepted", driver: driverData, acceptedAt: serverTimestamp() });
+        }
+    };
+    
+    // ========================
+    // 2. MAP INTEGRATION: LEAFLET (FREE) + GOOGLE MAPS LAYER READY
+    //    Later swap with Google Maps JS API easily by replacing map initialization.
+    // ========================
+    import L from 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    
+    let map;
+    let driverMarker;
+    let currentPosition = { lat: 40.7128, lng: -74.0060 }; // default NYC
+    let watchId = null;
+    let rideSimulationActive = false;
+    let currentRide = null;      // active ride object
+    let driverOnline = true;      // default online
+    
+    // Simulated passenger names and routes
+    const passengerPool = [
+        { name: "Emily Carter", pickup: "Times Square", dropoff: "Central Park", fare: 12.50, latFrom: 40.7580, lngFrom: -73.9855, latTo: 40.7812, lngTo: -73.9665 },
+        { name: "James Wu", pickup: "Brooklyn Bridge", dropoff: "Downtown", fare: 9.75, latFrom: 40.7061, lngFrom: -73.9969, latTo: 40.7128, lngTo: -74.0060 },
+        { name: "Sophia Rodriguez", pickup: "Soho", dropoff: "Williamsburg", fare: 15.20, latFrom: 40.7233, lngFrom: -74.0027, latTo: 40.7145, lngTo: -73.9614 },
+        { name: "Michael Okafor", pickup: "JFK Airport", dropoff: "Manhattan", fare: 45.00, latFrom: 40.6413, lngFrom: -73.7781, latTo: 40.7580, lngTo: -73.9855 }
+    ];
+    
+    function initMap() {
+        map = L.map('map').setView([currentPosition.lat, currentPosition.lng], 14);
+        // OpenStreetMap tiles (free alternative, but Google Maps ready)
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CartoDB',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Custom driver icon (blue car)
+        const driverIcon = L.divIcon({
+            html: `<div style="background-color: #2563eb; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px black; border: 2px solid white;"><span class="material-symbols-rounded" style="font-size:20px; color:white;">directions_car</span></div>`,
+            className: 'custom-driver-marker',
+            iconSize: [32, 32],
+            popupAnchor: [0, -16]
+        });
+        driverMarker = L.marker([currentPosition.lat, currentPosition.lng], { icon: driverIcon }).addTo(map);
+        driverMarker.bindPopup("🚗 You (Driver)").openPopup();
+        
+        // simulate geo location (HTML5)
+        if ("geolocation" in navigator) {
+            watchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    const newLat = position.coords.latitude;
+                    const newLng = position.coords.longitude;
+                    currentPosition = { lat: newLat, lng: newLng };
+                    updateDriverMarker();
+                    updateLocationUI();
+                    // If ride is active, we could update ETA simulation
+                    if (rideSimulationActive && currentRide && currentRide.status === 'accepted') {
+                        // optional: update distance to pickup
+                        updateRideProximity();
+                    }
+                },
+                (err) => {
+                    console.warn("Geolocation error, using fallback coords", err);
+                    document.getElementById("coordsText").innerText = "📍 Using demo coords (enable GPS)";
+                },
+                { enableHighAccuracy: true, maximumAge: 5000 }
+            );
+        } else {
+            document.getElementById("coordsText").innerText = "📍 Geolocation not supported";
+        }
+        updateLocationUI();
+    }
+    
+    function updateDriverMarker() {
+        if (driverMarker) {
+            driverMarker.setLatLng([currentPosition.lat, currentPosition.lng]);
+            map.panTo([currentPosition.lat, currentPosition.lng]);
+        }
+    }
+    
+    function updateLocationUI() {
+        const coordElem = document.getElementById("coordsText");
+        if (coordElem) {
+            coordElem.innerText = `${currentPosition.lat.toFixed(5)}, ${currentPosition.lng.toFixed(5)}`;
+        }
+    }
+    
+    // Ride Simulation Logic (Twinland demo)
+    function simulateRideRequest() {
+        if (rideSimulationActive && currentRide) {
+            alert("Already have an active ride. Complete or cancel first.");
+            return;
+        }
+        const randomPass = passengerPool[Math.floor(Math.random() * passengerPool.length)];
+        const rideId = "ride_" + Date.now();
+        const newRide = {
+            id: rideId,
+            passenger: randomPass.name,
+            pickup: randomPass.pickup,
+            dropoff: randomPass.dropoff,
+            fare: randomPass.fare,
+            pickupCoords: { lat: randomPass.latFrom, lng: randomPass.lngFrom },
+            dropoffCoords: { lat: randomPass.latTo, lng: randomPass.lngTo },
+            status: "requested",   // requested -> accepted -> completed
+            timestamp: new Date().toISOString()
+        };
+        currentRide = newRide;
+        rideSimulationActive = true;
+        updateUICardForRide(currentRide);
+        // Show accept / reject buttons
+        renderActionButtonsForRideRequest();
+        // Also add marker for pickup point on map
+        addPickupDropoffMarkers(currentRide.pickupCoords, currentRide.dropoffCoords);
+        // Firebase future integration: push ride request
+        if (firebaseReady) {
+            const rideRef = push(ref(db, 'rideRequests'));
+            set(rideRef, currentRide);
+        }
+    }
+    
+    function addPickupDropoffMarkers(pickup, dropoff) {
+        // remove existing temporary markers if any
+        if (window.pickupMarker) map.removeLayer(window.pickupMarker);
+        if (window.dropoffMarker) map.removeLayer(window.dropoffMarker);
+        const greenIcon = L.divIcon({ html: `📍`, className: 'custom-marker-pickup', iconSize: [24,24] });
+        const redIcon = L.divIcon({ html: `🏁`, className: 'custom-marker-dropoff', iconSize: [24,24] });
+        window.pickupMarker = L.marker([pickup.lat, pickup.lng], { icon: greenIcon }).addTo(map).bindPopup("Pickup point").openPopup();
+        window.dropoffMarker = L.marker([dropoff.lat, dropoff.lng], { icon: redIcon }).addTo(map).bindPopup("Dropoff");
+        // draw polyline between driver, pickup, dropoff (simplified)
+        if (window.routeLine) map.removeLayer(window.routeLine);
+        const waypoints = [[currentPosition.lat, currentPosition.lng], [pickup.lat, pickup.lng], [dropoff.lat, dropoff.lng]];
+        window.routeLine = L.polyline(waypoints, { color: '#2563eb', weight: 4, opacity: 0.7 }).addTo(map);
+    }
+    
+    function clearRouteMarkers() {
+        if (window.pickupMarker) map.removeLayer(window.pickupMarker);
+        if (window.dropoffMarker) map.removeLayer(window.dropoffMarker);
+        if (window.routeLine) map.removeLayer(window.routeLine);
+    }
+    
+    function updateUICardForRide(ride) {
+        document.getElementById("rideTitle").innerHTML = ride ? `🚖 Ride to ${ride.dropoff}` : "BizTooly Ride";
+        document.getElementById("rideStatusText").innerHTML = ride ? (ride.status === 'accepted' ? '🚗 En route to pickup' : '🔔 New request!') : "Waiting for request";
+        document.getElementById("passengerName").innerHTML = ride ? ride.passenger : "—";
+        document.getElementById("tripRoute").innerHTML = ride ? `${ride.pickup} → ${ride.dropoff}` : "—";
+        document.getElementById("fareEstimateBadge").innerHTML = ride ? `💰 $${ride.fare.toFixed(2)}` : "💰 $0.00";
+        if (ride && ride.status === 'completed') {
+            document.getElementById("rideStatusText").innerHTML = "✅ Trip completed";
+        }
+    }
+    
+    function renderActionButtonsForRideRequest() {
+        const btnContainer = document.getElementById("actionButtons");
+        if (!currentRide || currentRide.status !== 'requested') {
+            // revert to default buttons
+            btnContainer.innerHTML = `
+                <button class="btn btn-primary" id="goOnlineBtn">Go Online</button>
+                <button class="btn btn-secondary" id="simulateRideBtn">🎲 Simulate Ride</button>
+            `;
+            attachDefaultButtons();
+            return;
+        }
+        btnContainer.innerHTML = `
+            <button class="btn btn-success" id="acceptRideBtn">✅ Accept Ride</button>
+            <button class="btn btn-warning" id="declineRideBtn">❌ Decline</button>
+        `;
+        document.getElementById("acceptRideBtn")?.addEventListener("click", () => acceptCurrentRide());
+        document.getElementById("declineRideBtn")?.addEventListener("click", () => declineCurrentRide());
+    }
+    
+    function acceptCurrentRide() {
+        if (!currentRide) return;
+        currentRide.status = 'accepted';
+        updateUICardForRide(currentRide);
+        document.getElementById("rideStatusText").innerHTML = "🚗 Heading to pickup";
+        // Update action buttons to show complete/cancel
+        const btnContainer = document.getElementById("actionButtons");
+        btnContainer.innerHTML = `
+            <button class="btn btn-success" id="completeRideBtn">🏁 Complete Ride</button>
+            <button class="btn btn-warning" id="cancelRideBtn">🚫 Cancel Ride</button>
+        `;
+        document.getElementById("completeRideBtn")?.addEventListener("click", () => completeRide());
+        document.getElementById("cancelRideBtn")?.addEventListener("click", () => cancelRide());
+        // Optional: update firebase accepted ride
+        if (firebaseReady && currentRide.id) {
+            FirebaseService.acceptRide(currentRide.id, { driverId: "driver_twinland", lat: currentPosition.lat, lng: currentPosition.lng });
+        }
+        // Show notification
+        alert(`Ride accepted! Pickup: ${currentRide.pickup}. Drive safely.`);
+    }
+    
+    function declineCurrentRide() {
+        if (!currentRide) return;
+        clearRouteMarkers();
+        currentRide = null;
+        rideSimulationActive = false;
+        resetToIdleUI();
+        alert("Ride declined. You are back online for new rides.");
+    }
+    
+    function completeRide() {
+        if (!currentRide) return;
+        currentRide.status = 'completed';
+        updateUICardForRide(currentRide);
+        clearRouteMarkers();
+        const fare = currentRide.fare;
+        alert(`Ride completed! Fare: $${fare.toFixed(2)}. Thanks for driving with BizTooly.`);
+        currentRide = null;
+        rideSimulationActive = false;
+        resetToIdleUI();
+    }
+    
+    function cancelRide() {
+        if (!currentRide) return;
+        clearRouteMarkers();
+        currentRide = null;
+        rideSimulationActive = false;
+        resetToIdleUI();
+        alert("Ride cancelled successfully.");
+    }
+    
+    function resetToIdleUI() {
+        updateUICardForRide(null);
+        const btnContainer = document.getElementById("actionButtons");
+        btnContainer.innerHTML = `
+            <button class="btn btn-primary" id="goOnlineBtn">Go Online</button>
+            <button class="btn btn-secondary" id="simulateRideBtn">🎲 Simulate Ride</button>
+        `;
+        attachDefaultButtons();
+        document.getElementById("driverStatusBadge").innerHTML = driverOnline ? "🟢 ONLINE" : "⚫ OFFLINE";
+        document.getElementById("fareEstimateBadge").innerHTML = "💰 $0.00";
+        // Remove extra markers
+        clearRouteMarkers();
+    }
+    
+    function attachDefaultButtons() {
+        const goOnlineBtn = document.getElementById("goOnlineBtn");
+        const simulateBtn = document.getElementById("simulateRideBtn");
+        if (goOnlineBtn) {
+            goOnlineBtn.onclick = () => toggleDriverOnline();
+        }
+        if (simulateBtn) {
+            simulateBtn.onclick = () => {
+                if (!driverOnline) {
+                    alert("Please go online first to receive ride requests.");
+                    return;
+                }
+                if (rideSimulationActive && currentRide) {
+                    alert("Finish current ride first.");
+                    return;
+                }
+                simulateRideRequest();
+            };
+        }
+    }
+    
+    function toggleDriverOnline() {
+        driverOnline = !driverOnline;
+        const badge = document.getElementById("driverStatusBadge");
+        if (driverOnline) {
+            badge.innerHTML = "🟢 ONLINE";
+            badge.classList.add("online-badge");
+            if (currentRide && currentRide.status === 'requested') {
+                // keep UI
+            } else {
+                resetToIdleUI();
+            }
+        } else {
+            badge.innerHTML = "⚫ OFFLINE";
+            badge.classList.remove("online-badge");
+            // if offline and ride active, force cancel?
+            if (rideSimulationActive && currentRide) {
+                cancelRide();
+            }
+        }
+        if (firebaseReady) {
+            FirebaseService.updateDriverStatus("driver_twinland", { online: driverOnline, lastLocation: currentPosition });
+        }
+    }
+    
+    function updateRideProximity() {
+        // stub: could show distance to pickup, for demo just map pan
+        if(currentRide && currentRide.pickupCoords) {
+            const distance = getDistanceFromLatLonInKm(currentPosition.lat, currentPosition.lng, currentRide.pickupCoords.lat, currentRide.pickupCoords.lng);
+            if(distance < 0.2 && currentRide.status === 'accepted') {
+                // optionally show notification near pickup
+                const statusDiv = document.getElementById("rideStatusText");
+                if(statusDiv.innerText !== "📍 Arrived at pickup") statusDiv.innerText = "📍 Arrived at pickup - waiting passenger";
+            }
+        }
+    }
+    
+    function getDistanceFromLatLonInKm(lat1,lon1,lat2,lon2) {
+        const R = 6371;
+        const dLat = deg2rad(lat2-lat1);
+        const dLon = deg2rad(lon2-lon1);
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) * Math.sin(dLon/2) * Math.sin(dLon/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c;
+    }
+    function deg2rad(deg) { return deg * (Math.PI/180); }
+    
+    // Google Maps ready scaffolding: window.initGoogleMaps would replace Leaflet later
+    window.initGoogleMapsFallback = () => {
+        console.log("🔧 Google Maps API can replace Leaflet by swapping map initialization block.");
+        // future: load google maps script and replace map instance
+    };
+    
+    // Start everything
+    window.addEventListener("DOMContentLoaded", () => {
+        initMap();
+        attachDefaultButtons();
+        // set driver online by default
+        driverOnline = true;
+        document.getElementById("driverStatusBadge").innerHTML = "🟢 ONLINE";
+        document.getElementById("driverStatusBadge").classList.add("online-badge");
+    });
+</script>
+</body>
+</html>
